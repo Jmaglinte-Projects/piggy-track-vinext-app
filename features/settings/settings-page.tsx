@@ -133,30 +133,38 @@ export function SettingsPage({
                   : "Only a farm owner can change these details."
               }
             />
-            <form className="mt-5 space-y-4" onSubmit={renameFarm}>
-              <label className="block">
-                <span className="mb-1.5 block text-[10px] font-bold text-[#4e5d57]">Farm name</span>
-                <input
-                  className="min-h-12 w-full rounded-lg border border-[#cfd2cb] bg-white px-3.5 text-sm text-[#1f2d29] outline-none focus:border-[#315c50] focus:ring-4 focus:ring-[#315c50]/10 disabled:bg-[#f0f0eb] disabled:text-[#7d8581]"
-                  value={farmName}
-                  onChange={(event) => setFarmName(event.target.value)}
-                  minLength={2}
-                  maxLength={100}
-                  required
-                  disabled={!owner}
-                />
-              </label>
-              {owner && (
-                <div className="flex justify-end">
-                  <button
-                    className="min-h-11 rounded-lg bg-[#315c50] px-5 text-sm font-bold !text-white shadow-sm hover:bg-[#25483f] disabled:opacity-60"
-                    disabled={saving || farmName.trim() === workspace.farmName}
-                  >
-                    {saving ? "Saving…" : "Save farm name"}
-                  </button>
-                </div>
-              )}
-            </form>
+            {owner ? (
+              <form className="mt-5 space-y-4" onSubmit={renameFarm}>
+                <label className="block">
+                  <span className="mb-1.5 block text-[10px] font-bold text-[#4e5d57]">
+                    Farm name
+                  </span>
+                  <input
+                    className="min-h-12 w-full rounded-lg border border-[#cfd2cb] bg-white px-3.5 text-sm text-[#1f2d29] outline-none focus:border-[#315c50] focus:ring-4 focus:ring-[#315c50]/10 disabled:bg-[#f0f0eb] disabled:text-[#7d8581]"
+                    value={farmName}
+                    onChange={(event) => setFarmName(event.target.value)}
+                    minLength={2}
+                    maxLength={100}
+                    required
+                    disabled={!owner}
+                  />
+                </label>
+                {owner && (
+                  <div className="flex justify-end">
+                    <button
+                      className="min-h-11 rounded-lg bg-[#315c50] px-5 text-sm font-bold !text-white shadow-sm hover:bg-[#25483f] disabled:opacity-60"
+                      disabled={saving || farmName.trim() === workspace.farmName}
+                    >
+                      {saving ? "Saving…" : "Save farm name"}
+                    </button>
+                  </div>
+                )}
+              </form>
+            ) : (
+              <p className="mt-4">
+                {workspace.farmName} · {workspace.farmRole}
+              </p>
+            )}
           </section>
 
           <section className="rounded-xl border border-[#deded7] bg-[#fffefa] p-5 shadow-sm sm:p-6">
@@ -170,7 +178,7 @@ export function SettingsPage({
               {workspace.farms.map((farm) => (
                 <button
                   type="button"
-                  onClick={() => void onSwitchFarm(farm.id)}
+                  onClick={() => void onSwitchFarm(farm.id).catch(() => {})}
                   disabled={farm.id === workspace.farmId || saving}
                   className={`rounded-lg cursor-pointer border p-4 text-left transition ${farm.id === workspace.farmId ? "border-[#87a396] bg-[#e8f0eb]" : "border-[#deded7] bg-white hover:border-[#aebdb5]"}`}
                   key={farm.id}
@@ -326,9 +334,7 @@ export function SettingsPage({
               <div>
                 <strong className="text-xs text-[#1f2d29]">Access is protected</strong>
                 <p className="mt-1.5 text-[10px] leading-relaxed text-[#68746f]">
-                  Supabase Row Level Security lets Viewers read farm records and restricts changes
-                  to Owners. Invitation codes are stored as one-way hashes and cannot be recovered
-                  after creation.
+                  Only owners can change farm records. Keep invitation codes private.
                 </p>
               </div>
             </div>

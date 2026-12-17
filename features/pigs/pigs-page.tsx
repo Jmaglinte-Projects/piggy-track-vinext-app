@@ -12,6 +12,8 @@ import type { Pig, PigStatus, PiggyTrackData } from "@/domain/entities";
 import type { PigInput } from "@/application/ports/piggy-track-repository";
 
 interface PigsPageProps {
+  initialFilter?: PigStatus | "All";
+  editPigId?: string;
   canEdit: boolean;
   data: PiggyTrackData;
   selectedBatchId: string;
@@ -22,6 +24,8 @@ interface PigsPageProps {
 }
 
 export function PigsPage({
+  initialFilter = "All",
+  editPigId,
   canEdit,
   data,
   selectedBatchId,
@@ -30,9 +34,11 @@ export function PigsPage({
   onSave,
   onDelete,
 }: PigsPageProps) {
-  const [editing, setEditing] = useState<Pig | "new" | null>(null);
+  const [editing, setEditing] = useState<Pig | "new" | null>(
+    () => data.pigs.find((p) => p.id === editPigId && p.batchId === selectedBatchId) ?? null,
+  );
   const [deleting, setDeleting] = useState<Pig | null>(null);
-  const [filter, setFilter] = useState<"All" | PigStatus>("All");
+  const [filter, setFilter] = useState<"All" | PigStatus>(initialFilter);
   const [formError, setFormError] = useState<string | null>(null);
   const pigs = useMemo(
     () =>
@@ -91,6 +97,7 @@ export function PigsPage({
       <div className="filter-bar" role="group" aria-label="Filter pigs by status">
         {["All", ...pigStatuses].map((status) => (
           <button
+            aria-pressed={filter === status}
             className={filter === status ? "active" : ""}
             type="button"
             key={status}
@@ -114,13 +121,13 @@ export function PigsPage({
             <span>Purchase</span>
             <span>Weight</span>
             <span>Status</span>
-            <span>Actions</span>
+            {canEdit && <span>Actions</span>}
           </div>
           {pigs.map((pig) => (
             <div className="table-row" key={pig.id}>
               <div data-label="Identifier">
                 <strong>{pig.tagNumber}</strong>
-                <small>{pig.notes || "No notes"}</small>
+                {pig.notes && <small>{pig.notes}</small>}
               </div>
               <div data-label="Purchase">
                 <strong>{formatCurrency(pig.purchasePrice)}</strong>
@@ -128,14 +135,14 @@ export function PigsPage({
               </div>
               <div data-label="Weight">
                 <strong>{formatWeight(pig.currentWeight)}</strong>
-                <small>Current weight</small>
+                <small>{pig.status === "Sold" ? "Last recorded weight" : "Current weight"}</small>
               </div>
               <div data-label="Status">
                 <span className={`status-pill status-${pig.status.toLowerCase()}`}>
                   {pig.status}
                 </span>
               </div>
-              {canEdit ? (
+              {canEdit && (
                 <div className="row-actions" data-label="Actions">
                   <button type="button" onClick={() => setEditing(pig)}>
                     Edit
@@ -147,10 +154,6 @@ export function PigsPage({
                       Delete
                     </button>
                   )}
-                </div>
-              ) : (
-                <div className="row-actions" data-label="Actions">
-                  <small>Read only</small>
                 </div>
               )}
             </div>
@@ -165,12 +168,17 @@ export function PigsPage({
       </section>
       {canEdit && editing && (
         <Modal
+          busy={saving}
           title={editing === "new" ? "Add pig" : `Edit ${editing.tagNumber}`}
           description="Purchase price is included in this batch’s expenses automatically."
           onClose={() => setEditing(null)}
         >
           <form className="record-form" onSubmit={submit}>
-            {formError && <div className="form-error">{formError}</div>}
+            {formError && (
+              <div role="alert" className="form-error">
+                {formError}
+              </div>
+            )}
             <label>
               Batch
               <AppSelect
@@ -199,6 +207,7 @@ export function PigsPage({
                 <input
                   name="purchasePrice"
                   type="number"
+                  inputMode="decimal"
                   min="0"
                   step="0.01"
                   required
@@ -210,6 +219,7 @@ export function PigsPage({
                 <input
                   name="purchaseWeight"
                   type="number"
+                  inputMode="decimal"
                   min="0"
                   step="0.1"
                   required
@@ -221,8 +231,12 @@ export function PigsPage({
               <label>
                 Current weight (kg)
                 <input
+                  data-initial-focus={
+                    editing !== "new" && editPigId === editing?.id ? true : undefined
+                  }
                   name="currentWeight"
                   type="number"
+                  inputMode="decimal"
                   min="0"
                   step="0.1"
                   required
@@ -254,7 +268,12 @@ export function PigsPage({
               batches awaiting review, purchase costs enter totals after confirmation in Expenses.
             </div>
             <div className="form-actions">
-              <button className="secondary-button" type="button" onClick={() => setEditing(null)}>
+              <button
+                className="secondary-button"
+                disabled={saving}
+                type="button"
+                onClick={() => setEditing(null)}
+              >
                 Cancel
               </button>
               <button className="primary-button" disabled={saving}>

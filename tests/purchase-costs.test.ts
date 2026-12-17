@@ -62,8 +62,10 @@ function empty(): PiggyTrackData {
 test("purchase + operating costs agree with reports; editing and status changes count once", async () => {
   const repo = repository(empty());
   const saved = await repo.savePig(pig);
-  await repo.saveExpense(expense);
+  const feed = await repo.saveExpense({ ...expense, unitPrice: 1100 });
+  await repo.saveExpense(expense, feed.id);
   let data = (await repo.loadWorkspace()).data;
+  assert.equal(data.expenses.filter((e) => e.category === "Feed").length, 1);
   assert.equal(calculateBatchExpenses(data.expenses), 4700);
   assert.equal(buildBatchReport(data, batch.id)?.totalExpenses, 4700);
   assert.equal(buildBatchReport(data, batch.id)?.netProfit, -4700);

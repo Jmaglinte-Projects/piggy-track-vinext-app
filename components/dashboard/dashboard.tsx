@@ -1,348 +1,245 @@
+import { calculateDaysInCycle, calculateExpenseAmount } from "@/domain/calculations";
 import {
-  calculateAverageCostPerPig,
-  calculateBatchExpenses,
-  calculateBatchSales,
-  calculateBillableWeight,
-  calculateDaysInCycle,
-  calculateExpenseAmount,
-  calculateNetProfit,
-  calculateOutstandingBalance,
-  calculatePaymentsReceived,
-  calculateRoi,
-  calculateSaleTotal,
-  getPaymentStatus,
-} from "@/domain/calculations";
-import { formatCurrency, formatDate, formatPercent, formatWeight } from "@/presentation/formatters";
-import type { ExpenseCategory, PiggyTrackData } from "@/domain/entities";
+  buildCollections,
+  groupByBuyer,
+  matchesFilter,
+  type SaleFilter,
+} from "@/domain/collections";
+import { buildBatchReport } from "@/domain/reports";
+import { formatCurrency, formatDate, formatWeight } from "@/presentation/formatters";
+import type { PiggyTrackData, PigStatus, ExpenseCategory } from "@/domain/entities";
 import { MetricCard } from "@/components/dashboard/metric-card";
-import { Icon } from "@/components/ui/icon";
+import { ExpenseBreakdown } from "@/components/expense-breakdown";
+import { BatchSelector } from "@/components/batch-selector";
+import { Button } from "@/components/ui/button";
+import { Icon, type IconName } from "@/components/ui/icon";
+import { useFarmDate } from "@/hooks/use-farm-date";
 
 interface DashboardProps {
   data: PiggyTrackData;
   selectedBatchId: string;
+  onBatchChange: (id: string) => void;
+  onOpenPigs: (filter: PigStatus | "All") => void;
   onOpenExpenses: () => void;
   onOpenFeed: () => void;
-  onOpenSales: () => void;
+  onOpenSales: (filter: SaleFilter, buyerId?: string) => void;
+  onOpenReports: () => void;
 }
-
-const categoryColors: Record<string, string> = {
-  Feed: "#c97445",
-  Piglets: "#385e52",
-  "Pig House Repair": "#d7aa54",
-  Vitamins: "#789487",
-  Medicine: "#9d7665",
-  Other: "#a59c8c",
+const purchaseIcons: Partial<Record<ExpenseCategory, IconName>> = {
+  Feed: "feed",
+  Piglets: "pigs",
+  Vitamins: "vitamins",
+  Medicine: "medicine",
+  Vaccines: "vaccines",
 };
 
 export function Dashboard({
   data,
   selectedBatchId,
+  onBatchChange,
+  onOpenPigs,
   onOpenExpenses,
   onOpenFeed,
   onOpenSales,
+  onOpenReports,
 }: DashboardProps) {
-  const batch = data.batches.find((item) => item.id === selectedBatchId);
-  const pigs = data.pigs.filter((pig) => pig.batchId === selectedBatchId);
-  const expenses = data.expenses.filter(
-    (expense) => expense.batchId === selectedBatchId && !expense.superseded,
-  );
-  const sales = data.sales.filter((sale) => sale.batchId === selectedBatchId);
-  const saleIds = new Set(sales.map((sale) => sale.id));
-  const payments = data.payments.filter((payment) => saleIds.has(payment.saleId));
-  const totalExpenses = calculateBatchExpenses(expenses);
-  const totalSales = calculateBatchSales(sales);
-  const received = calculatePaymentsReceived(payments);
-  const outstanding = Math.max(0, totalSales - received);
-  const netProfit = calculateNetProfit(totalSales, totalExpenses);
-  const feedExpenses = calculateBatchExpenses(
-    expenses.filter((expense) => expense.category === "Feed"),
-  );
-  const activePigs = pigs.filter((pig) => pig.status === "Active").length;
-  const soldPigs = pigs.filter((pig) => pig.status === "Sold").length;
-
-  const breakdown = Array.from(
-    expenses.reduce((totals, expense) => {
-      totals.set(
-        expense.category,
-        (totals.get(expense.category) ?? 0) + calculateExpenseAmount(expense),
-      );
-      return totals;
-    }, new Map<ExpenseCategory, number>()),
-  ).sort((a, b) => b[1] - a[1]);
-
-  if (!batch) return null;
-  if (pigs.length === 0 && expenses.length === 0 && sales.length === 0) {
-    return (
-      <section className="empty-state">
-        <span>
-          <Icon name="batches" />
-        </span>
-        <h2>No records in this batch yet</h2>
-        <p>Add pigs and expenses when you are ready to start tracking this cycle.</p>
-        <button className="secondary-button" type="button">
-          <Icon name="plus" />
-          Add first record
-        </button>
-      </section>
-    );
-  }
-
-  const metrics = [
-    {
-      label: "Batch total expenses",
-      value: formatCurrency(totalExpenses),
-      hint: "Purchases and expenses for this batch",
-      icon: "receipt" as const,
-    },
-    {
-      label: "Total sales",
-      value: formatCurrency(totalSales),
-      hint: `${sales.length} pigs sold`,
-      icon: "sales" as const,
-      tone: "positive" as const,
-    },
-    {
-      label: batch.status === "Completed" ? "Net profit" : "Sales minus costs to date",
-      value: formatCurrency(netProfit),
-      hint: `${formatPercent(calculateRoi(netProfit, totalExpenses))} return on costs`,
-      icon: "trend" as const,
-      tone: netProfit >= 0 ? ("positive" as const) : ("warning" as const),
-    },
-    {
-      label: "Amount received",
-      value: formatCurrency(received),
-      hint: `${formatPercent(totalSales === 0 ? 0 : (received / totalSales) * 100)} of sales collected`,
-      icon: "wallet" as const,
-    },
-    {
-      label: "Outstanding",
-      value: formatCurrency(outstanding),
-      hint: outstanding > 0 ? "Payment still to collect" : "All payments collected",
-      icon: "calendar" as const,
-      tone: outstanding > 0 ? ("warning" as const) : ("positive" as const),
-    },
-  ];
-
+  const today = useFarmDate();
+  const report = buildBatchReport(data, selectedBatchId);
+  if (!report) return null;
+  const {
+    batch,
+    pigCount,
+    soldPigCount,
+    totalExpenses,
+    receivables,
+    totalSales,
+    paymentsReceived,
+    netProfit,
+  } = report;
+  const active = data.pigs.filter((p) => p.batchId === batch.id && p.status === "Active");
+  const expenses = data.expenses
+    .filter((e) => e.batchId === batch.id && !e.superseded)
+    .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate))
+    .slice(0, 4);
+  const rows = buildCollections(data, batch.id, today);
+  const buyers = groupByBuyer(rows.filter((row) => row.balance > 0)).length;
   return (
-    <div className="dashboard-stack">
+    <>
+      <BatchSelector batches={data.batches} selectedBatchId={batch.id} onChange={onBatchChange}>
+        <div className="pig-counts" aria-label="Pigs in this batch">
+          <Button onClick={() => onOpenPigs("Active")}>{active.length} active</Button> ·{" "}
+          <Button onClick={() => onOpenPigs("Sold")}>{soldPigCount} sold</Button> ·{" "}
+          <Button onClick={() => onOpenPigs("All")}>{pigCount} total</Button>
+        </div>
+      </BatchSelector>
       {batch.purchaseCostsReconciled === false && (
         <div className="separation-note warning">
-          Purchase costs need review. Totals still use your existing Piglets expenses.
-          <button type="button" className="text-button" onClick={onOpenExpenses}>
-            Review in Expenses
-          </button>
+          Purchase costs need review. Totals still use existing Piglets expenses.{" "}
+          <Button className="text-button" onClick={onOpenExpenses}>
+            View expenses
+          </Button>
         </div>
       )}
-      <section className="metrics-grid" aria-label="Financial summary">
-        {metrics.map((metric) => (
-          <MetricCard key={metric.label} {...metric} />
-        ))}
+      {!pigCount && !expenses.length && !rows.length && (
+        <p className="quiet">No records in this batch yet.</p>
+      )}
+      <section className="metrics-grid" aria-label="Batch financial summary">
+        <MetricCard
+          label="Still to collect"
+          icon="wallet"
+          amount={receivables}
+          hint={buyers ? `${buyers} buyer${buyers === 1 ? "" : "s"}` : "No balances due"}
+          onClick={() => onOpenSales("Outstanding")}
+        />
+        <MetricCard
+          label="Collected"
+          icon="paid"
+          amount={paymentsReceived}
+          hint="Payments received"
+          onClick={() => onOpenSales("All")}
+        />
+        <MetricCard
+          label="Sales"
+          icon="sales"
+          amount={totalSales}
+          hint={`${rows.length} sale${rows.length === 1 ? "" : "s"}`}
+          onClick={() => onOpenSales("All")}
+        />
+        <MetricCard
+          label="Batch expenses"
+          icon="receipt"
+          amount={totalExpenses}
+          hint={`${formatCurrency(report.averageCostPerPig)} per pig`}
+          onClick={onOpenExpenses}
+        />
       </section>
-
-      <section className="operations-strip" aria-label="Batch operations summary">
+      <div className="result-line">
+        <Icon name="trend" />
         <div>
-          <span>Number of pigs</span>
-          <strong>{pigs.length}</strong>
+          <strong>Sales less expenses so far</strong>
+          <p>Includes unpaid sales and costs for pigs still being raised.</p>
         </div>
-        <div>
-          <span>Active pigs</span>
-          <strong>{activePigs}</strong>
-        </div>
-        <div>
-          <span>Sold pigs</span>
-          <strong>{soldPigs}</strong>
-        </div>
-        <button type="button" onClick={onOpenFeed}>
-          <span>Feed expenses</span>
-          <strong>{formatCurrency(feedExpenses)}</strong>
-        </button>
-        <div>
-          <span>Average cost / pig</span>
-          <strong>{formatCurrency(calculateAverageCostPerPig(totalExpenses, pigs))}</strong>
-        </div>
-      </section>
-
+        <strong className={netProfit < 0 ? "attention" : ""}>{formatCurrency(netProfit)}</strong>
+      </div>
       <div className="dashboard-grid">
-        <section className="panel expense-breakdown">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow">Where the money went</p>
-              <h2>Expense breakdown</h2>
-            </div>
-            <button type="button" className="text-button" onClick={onOpenExpenses}>
-              View expenses <Icon name="arrow" />
-            </button>
-          </div>
-          <div className="breakdown-content">
-            <div
-              className="donut"
-              style={{ background: buildConicGradient(breakdown, totalExpenses) }}
-            >
-              <div>
-                <strong>{formatCurrency(totalExpenses)}</strong>
-                <span>Total spent</span>
-              </div>
-            </div>
-            <div className="legend-list">
-              {breakdown.map(([category, amount]) => (
-                <div className="legend-row" key={category}>
-                  <span
-                    className="legend-dot"
-                    style={{ backgroundColor: categoryColors[category] ?? categoryColors.Other }}
-                  />
-                  <span>{category}</span>
-                  <strong>{formatCurrency(amount)}</strong>
-                  <small>
-                    {formatPercent(totalExpenses === 0 ? 0 : (amount / totalExpenses) * 100)}
-                  </small>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="panel batch-summary">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow">Current cycle</p>
-              <h2>Batch summary</h2>
-            </div>
-            <span className="status-pill">{batch.status}</span>
-          </div>
-          <dl>
-            <div>
-              <dt>Started</dt>
-              <dd>{formatDate(batch.startDate)}</dd>
-            </div>
-            <div>
-              <dt>Days in cycle</dt>
-              <dd>{calculateDaysInCycle(batch.startDate, batch.endDate)} days</dd>
-            </div>
-            <div>
-              <dt>Average sale weight</dt>
-              <dd>
-                {formatWeight(
-                  sales.length === 0
-                    ? 0
-                    : sales.reduce((sum, sale) => sum + calculateBillableWeight(sale), 0) /
-                        sales.length,
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>Average price / kg</dt>
-              <dd>
-                {formatCurrency(
-                  sales.length === 0
-                    ? 0
-                    : sales.reduce((sum, sale) => sum + sale.pricePerKg, 0) / sales.length,
-                )}
-              </dd>
-            </div>
-          </dl>
-          <div className="progress-block">
-            <div>
-              <span>Sales progress</span>
-              <strong>
-                {soldPigs} of {pigs.length}
-              </strong>
-            </div>
-            <div className="progress-track">
-              <span
-                style={{ width: `${pigs.length === 0 ? 0 : (soldPigs / pigs.length) * 100}%` }}
-              />
-            </div>
-          </div>
-        </section>
-      </div>
-
-      <div className="dashboard-grid lower-grid">
-        <section className="panel activity-panel">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow">Latest activity</p>
-              <h2>Recent expenses</h2>
-            </div>
-            <button type="button" className="text-button" onClick={onOpenExpenses}>
-              See all <Icon name="arrow" />
-            </button>
-          </div>
-          <div className="activity-list">
-            {[...expenses]
-              .sort((a, b) => b.expenseDate.localeCompare(a.expenseDate))
-              .slice(0, 4)
-              .map((expense) => (
-                <div className="activity-row" key={expense.id}>
-                  <span className="activity-icon">
-                    <Icon name={expense.category === "Feed" ? "feed" : "receipt"} />
-                  </span>
-                  <div>
-                    <strong>{expense.description}</strong>
+        <section className="panel">
+          <header className="panel-title">
+            <h2>Needs attention</h2>
+            <Button className="text-button" onClick={() => onOpenSales("Outstanding")}>
+              View sales <Icon name="arrow" />
+            </Button>
+          </header>
+          {(["Overdue", "Due today", "Upcoming", "No due date"] as const).map((filter) => {
+            const groups = groupByBuyer(rows.filter((row) => matchesFilter(row, filter)));
+            if (!groups.length)
+              return filter === "Overdue" ? (
+                <p className="quiet" key={filter}>
+                  No overdue payments
+                </p>
+              ) : null;
+            return (
+              <div key={filter}>
+                <h3 className={filter === "Overdue" ? "overdue" : "attention"}>
+                  <Icon name={filter === "Overdue" ? "overdue" : "calendar"} />
+                  {filter}
+                </h3>
+                {groups.map((group) => (
+                  <Button
+                    key={group.id}
+                    className="ledger-row"
+                    onClick={() => onOpenSales(filter, group.id)}
+                  >
                     <span>
-                      {expense.category} · {formatDate(expense.expenseDate)}
+                      <strong>{group.name}</strong>
+                      <small>
+                        {group.openCount} sale{group.openCount === 1 ? "" : "s"}
+                        {group.due &&
+                          ` · ${group.openCount > 1 ? "Oldest due" : "Due"} ${formatDate(group.due)}`}
+                      </small>
                     </span>
-                  </div>
-                  <b>{formatCurrency(calculateExpenseAmount(expense))}</b>
-                </div>
-              ))}
-          </div>
-        </section>
-
-        <section className="panel activity-panel">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow">Collections</p>
-              <h2>Outstanding payments</h2>
-            </div>
-            <button type="button" className="text-button" onClick={onOpenSales}>
-              See sales <Icon name="arrow" />
-            </button>
-          </div>
-          <div className="activity-list">
-            {sales
-              .filter((sale) => calculateOutstandingBalance(sale, payments) > 0)
-              .map((sale) => {
-                const pig = pigs.find((item) => item.id === sale.pigId);
-                const buyer = data.buyers.find((item) => item.id === sale.buyerId);
-                return (
-                  <div className="payment-row" key={sale.id}>
-                    <div>
-                      <span className="payment-status">{getPaymentStatus(sale, payments)}</span>
-                      <strong>{buyer?.name ?? "Unknown buyer"}</strong>
-                      <span>
-                        {pig?.tagNumber} · Due {formatDate(sale.paymentDueDate)}
-                      </span>
-                    </div>
-                    <div>
-                      <strong>{formatCurrency(calculateOutstandingBalance(sale, payments))}</strong>
-                      <span>of {formatCurrency(calculateSaleTotal(sale))}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            {outstanding === 0 && (
-              <div className="all-paid">
-                <Icon name="wallet" />
-                <div>
-                  <strong>All caught up</strong>
-                  <span>There are no outstanding payments.</span>
-                </div>
+                    <strong className={filter === "Overdue" ? "overdue" : ""}>
+                      {formatCurrency(group.balance)}
+                    </strong>
+                    <Icon name="chevron" />
+                  </Button>
+                ))}
               </div>
-            )}
+            );
+          })}
+        </section>
+        <section className="panel">
+          <header className="panel-title">
+            <h2>
+              Active pigs <span className="count">{active.length}</span>
+            </h2>
+            <Button className="text-button" onClick={() => onOpenPigs("Active")}>
+              View pigs <Icon name="arrow" />
+            </Button>
+          </header>
+          {active.slice(0, 4).map((pig) => (
+            <Button key={pig.id} className="ledger-row" onClick={() => onOpenPigs("Active")}>
+              <span className="purchase-icon">
+                <Icon name="pigs" />
+              </span>
+              <span>
+                <strong>{pig.tagNumber}</strong>
+                <small>Last recorded weight</small>
+              </span>
+              <strong>{formatWeight(pig.currentWeight)}</strong>
+            </Button>
+          ))}
+          {!active.length && <p className="quiet">No active pigs in this batch.</p>}
+          {active.length > 4 && (
+            <Button className="text-button" onClick={() => onOpenPigs("Active")}>
+              See all {active.length} active pigs
+            </Button>
+          )}
+          <div className="cycle-stats">
+            <div>
+              Days in cycle <strong>{calculateDaysInCycle(batch.startDate, batch.endDate)}</strong>
+            </div>
+            <div>
+              Average billable weight <strong>{formatWeight(report.averageSellingWeight)}</strong>
+            </div>
+            <div>
+              Weighted price / kg <strong>{formatCurrency(report.averageSellingPricePerKg)}</strong>
+            </div>
+            <Button className="text-button" onClick={onOpenReports}>
+              Batch report <Icon name="arrow" />
+            </Button>
           </div>
         </section>
+        <section className="panel">
+          <header className="panel-title">
+            <h2>Recent purchases</h2>
+            <Button className="text-button" onClick={onOpenExpenses}>
+              Expenses <Icon name="arrow" />
+            </Button>
+          </header>
+          {expenses.map((expense) => (
+            <Button
+              className="ledger-row"
+              key={expense.id}
+              onClick={expense.category === "Feed" ? onOpenFeed : onOpenExpenses}
+            >
+              <span className="purchase-icon">
+                <Icon name={purchaseIcons[expense.category] ?? "receipt"} />
+              </span>
+              <span>
+                <strong>{expense.description || expense.category}</strong>
+                <small>{formatDate(expense.expenseDate)}</small>
+              </span>
+              <strong>{formatCurrency(calculateExpenseAmount(expense))}</strong>
+            </Button>
+          ))}
+          {!expenses.length && <p className="quiet">No purchases in this batch.</p>}
+        </section>
+        <ExpenseBreakdown report={report}>
+          <Button className="text-button" onClick={onOpenFeed}>
+            Feed <Icon name="arrow" />
+          </Button>
+        </ExpenseBreakdown>
       </div>
-    </div>
+    </>
   );
-}
-
-function buildConicGradient(entries: [ExpenseCategory, number][], total: number): string {
-  if (total === 0) return "#ebe7df";
-  let current = 0;
-  const segments = entries.map(([category, amount]) => {
-    const start = current;
-    current += (amount / total) * 100;
-    return `${categoryColors[category] ?? categoryColors.Other} ${start}% ${current}%`;
-  });
-  return `conic-gradient(${segments.join(", ")})`;
 }

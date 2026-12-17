@@ -4,6 +4,7 @@ import {
   calculateBatchSales,
   calculateBillableWeight,
   calculateFeedCostPerPig,
+  calculateExpenseAmount,
   calculateNetProfit,
   calculateOutstandingBalance,
   calculatePaymentsReceived,
@@ -50,7 +51,7 @@ export function buildBatchReport(data: PiggyTrackData, batchId: string): BatchRe
     expenses.reduce((totals, expense) => {
       totals.set(
         expense.category,
-        (totals.get(expense.category) ?? 0) + expense.quantity * expense.unitPrice,
+        (totals.get(expense.category) ?? 0) + calculateExpenseAmount(expense),
       );
       return totals;
     }, new Map<ExpenseCategory, number>()),

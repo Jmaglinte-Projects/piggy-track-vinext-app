@@ -120,7 +120,6 @@ export class SupabasePiggyTrackRepository implements PiggyTrackRepository {
     if (!farmId) throw new Error("No farm workspace is available.");
     if (requestedFarmId && !farms.some((farm) => farm.id === requestedFarmId))
       throw new WorkspaceAccessError();
-    this.farmId = farmId;
     const farmRole = farms.find((farm) => farm.id === farmId)!.role;
 
     const [
@@ -209,6 +208,7 @@ export class SupabasePiggyTrackRepository implements PiggyTrackRepository {
       role: member.role as FarmRole,
       joinedAt: member.joined_at,
     }));
+    this.farmId = farmId;
     return {
       farmId,
       farmName: farmResult.data?.name ?? "My Piggery",
@@ -253,7 +253,6 @@ export class SupabasePiggyTrackRepository implements PiggyTrackRepository {
       invitation_code: code,
     });
     if (result.error || !result.data) fail("Unable to join farm", result.error);
-    this.farmId = result.data;
     return result.data;
   }
 
@@ -482,16 +481,8 @@ export class SupabasePiggyTrackRepository implements PiggyTrackRepository {
       target_notes: input.notes,
     });
     if (saved.error || !saved.data) fail("Unable to save payment", saved.error);
-    const result = await client.from("payments").select("*").eq("id", saved.data).single();
-    if (result.error || !result.data) fail("Unable to load saved payment", result.error);
-    return {
-      id: result.data.id,
-      saleId: result.data.sale_id,
-      amount: Number(result.data.amount),
-      paymentDate: result.data.payment_date,
-      paymentMethod: result.data.payment_method,
-      notes: result.data.notes,
-    };
+    // The RPC has committed. A second read failure must never invite a duplicate submission.
+    return { ...input, id: saved.data };
   }
 
   async deletePayment(id: string): Promise<void> {

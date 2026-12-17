@@ -48,7 +48,7 @@ export function InvestmentsPage({ canEdit, data, saving, onSave, onDelete }: Pro
               {item.notes && (
                 <p className="mt-3 whitespace-pre-wrap break-words text-sm">{item.notes}</p>
               )}
-              {!canEdit && <p className="mt-4 text-sm text-[#68746f]">Read only</p>}
+
               {canEdit && (
                 <div className="mt-4 flex gap-3">
                   <InvestmentEditor investment={item} saving={saving} onSave={onSave} />
@@ -151,6 +151,7 @@ function InvestmentEditor({
               <Input
                 name="amount"
                 type="number"
+                inputMode="decimal"
                 required
                 min="0.01"
                 max="9999999999.99"

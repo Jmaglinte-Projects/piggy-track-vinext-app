@@ -91,7 +91,7 @@ test("Viewer pages retain browsing controls and hide every record mutation actio
       false,
       Component.name,
     );
-    assert.ok(viewerHtml.includes("Read only"), Component.name);
+    assert.doesNotMatch(viewerHtml, /Read only|>Actions<|data-label="Actions"/, Component.name);
   }
 });
 

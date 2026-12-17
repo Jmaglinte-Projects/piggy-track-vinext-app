@@ -1,5 +1,7 @@
 "use client";
 
+import { calculateOutstandingBalance } from "@/domain/calculations";
+import { formatCurrency } from "@/presentation/formatters";
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { PageHeader } from "@/features/shared/page-header";
@@ -42,7 +44,7 @@ export function BuyersPage({ canEdit, data, saving, onSave, onDelete }: BuyersPa
     <>
       <PageHeader
         canEdit={canEdit}
-        eyebrow="Customer records"
+        eyebrow="All batches"
         title="Buyers"
         description="Keep buyer details connected to every pig sale."
         actionLabel="Add buyer"
@@ -50,14 +52,15 @@ export function BuyersPage({ canEdit, data, saving, onSave, onDelete }: BuyersPa
       />
       <section className="record-grid buyer-grid">
         {data.buyers.map((buyer) => {
-          const saleCount = data.sales.filter((sale) => sale.buyerId === buyer.id).length;
+          const sales = data.sales.filter((sale) => sale.buyerId === buyer.id);
+          const saleCount = sales.length;
           return (
             <article className="record-card buyer-card" key={buyer.id}>
               <div className="record-card-top">
                 <span className="buyer-icon">
                   <Icon name="buyers" />
                 </span>
-                {canEdit ? (
+                {canEdit && (
                   <div className="row-actions">
                     <button type="button" onClick={() => setEditing(buyer)}>
                       Edit
@@ -70,19 +73,24 @@ export function BuyersPage({ canEdit, data, saving, onSave, onDelete }: BuyersPa
                       Delete
                     </button>
                   </div>
-                ) : (
-                  <div className="row-actions" data-label="Actions">
-                    <small>Read only</small>
-                  </div>
                 )}
               </div>
               <h2>{buyer.name}</h2>
               <p>{buyer.contactInformation || "No contact information"}</p>
+              <strong>
+                Still to collect ·{" "}
+                {formatCurrency(
+                  sales.reduce(
+                    (total, sale) => total + calculateOutstandingBalance(sale, data.payments),
+                    0,
+                  ),
+                )}
+              </strong>
               <div className="buyer-footer">
                 <span>
                   {saleCount} {saleCount === 1 ? "sale" : "sales"}
                 </span>
-                <span>{buyer.notes || "No notes"}</span>
+                {buyer.notes && <span>{buyer.notes}</span>}
               </div>
             </article>
           );
@@ -102,7 +110,11 @@ export function BuyersPage({ canEdit, data, saving, onSave, onDelete }: BuyersPa
           onClose={() => setEditing(null)}
         >
           <form className="record-form" onSubmit={submit}>
-            {error && <div className="form-error">{error}</div>}
+            {error && (
+              <div role="alert" className="form-error">
+                {error}
+              </div>
+            )}
             <label>
               Buyer name
               <input

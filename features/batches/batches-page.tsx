@@ -8,7 +8,7 @@ import { PageHeader } from "@/features/shared/page-header";
 import { ConfirmDelete, Modal } from "@/features/shared/modal";
 import { batchStatuses } from "@/domain/constants";
 import { formString } from "@/presentation/form-utils";
-import { formatDate } from "@/presentation/formatters";
+import { farmDate, formatDate } from "@/presentation/formatters";
 import type { Batch, BatchStatus, PiggyTrackData } from "@/domain/entities";
 import type { BatchInput } from "@/application/ports/piggy-track-repository";
 
@@ -50,7 +50,7 @@ export function BatchesPage({ canEdit, data, saving, onSave, onDelete }: Batches
     <>
       <PageHeader
         canEdit={canEdit}
-        eyebrow="Raising cycles"
+        eyebrow="Whole farm"
         title="Batches"
         description="Organize pigs and transactions by raising cycle."
         actionLabel="New batch"
@@ -59,14 +59,16 @@ export function BatchesPage({ canEdit, data, saving, onSave, onDelete }: Batches
       <section className="record-grid batch-grid">
         {data.batches.map((batch) => {
           const pigs = data.pigs.filter((pig) => pig.batchId === batch.id);
-          const expenses = data.expenses.filter((expense) => expense.batchId === batch.id).length;
+          const expenses = data.expenses.filter(
+            (expense) => expense.batchId === batch.id && !expense.superseded,
+          ).length;
           return (
             <article className="record-card" key={batch.id}>
               <div className="record-card-top">
                 <span className={`status-pill status-${batch.status.toLowerCase()}`}>
                   {batch.status}
                 </span>
-                {canEdit ? (
+                {canEdit && (
                   <div className="row-actions">
                     <button
                       type="button"
@@ -84,20 +86,22 @@ export function BatchesPage({ canEdit, data, saving, onSave, onDelete }: Batches
                       Delete
                     </button>
                   </div>
-                ) : (
-                  <div className="row-actions" data-label="Actions">
-                    <small>Read only</small>
-                  </div>
                 )}
               </div>
               <h2>{batch.name}</h2>
-              <p>{batch.notes || "No notes added."}</p>
+              {batch.notes && <p>{batch.notes}</p>}
               <div className="batch-dates">
                 <span>
                   <Icon name="calendar" />
                   {formatDate(batch.startDate)}
                 </span>
-                <span>{batch.endDate ? `Ended ${formatDate(batch.endDate)}` : "Ongoing"}</span>
+                <span>
+                  {batch.status === "Active" && batch.endDate
+                    ? `Review end date · ${formatDate(batch.endDate)}`
+                    : batch.endDate
+                      ? `Ended ${formatDate(batch.endDate)}`
+                      : "Ongoing"}
+                </span>
               </div>
               <div className="record-stats">
                 <div>
@@ -131,7 +135,11 @@ export function BatchesPage({ canEdit, data, saving, onSave, onDelete }: Batches
           onClose={() => setEditing(null)}
         >
           <form className="record-form" onSubmit={submit}>
-            {formError && <div className="form-error">{formError}</div>}
+            {formError && (
+              <div role="alert" className="form-error">
+                {formError}
+              </div>
+            )}
             <label>
               Batch name
               <input
@@ -149,9 +157,7 @@ export function BatchesPage({ canEdit, data, saving, onSave, onDelete }: Batches
                   name="startDate"
                   ariaLabel="Start date"
                   required
-                  defaultValue={
-                    editing === "new" ? new Date().toISOString().slice(0, 10) : editing.startDate
-                  }
+                  defaultValue={editing === "new" ? farmDate() : editing.startDate}
                 />
               </label>
               <label>

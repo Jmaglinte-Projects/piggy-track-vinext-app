@@ -1,24 +1,31 @@
+import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { formatCurrency } from "@/presentation/formatters";
 
-interface MetricCardProps {
+export function MetricCard({
+  label,
+  amount,
+  hint,
+  icon,
+  onClick,
+}: {
   label: string;
-  value: string;
+  amount: number;
   hint: string;
   icon: IconName;
-  tone?: "default" | "positive" | "warning";
-}
-
-export function MetricCard({ label, value, hint, icon, tone = "default" }: MetricCardProps) {
+  onClick: () => void;
+}) {
   return (
-    <article className={`metric-card tone-${tone}`}>
-      <div className="metric-top">
-        <span>{label}</span>
-        <span className="metric-icon">
-          <Icon name={icon} />
-        </span>
-      </div>
-      <strong>{value}</strong>
-      <p>{hint}</p>
-    </article>
+    <Button className="metric-card" onClick={onClick}>
+      <span>
+        <Icon name={icon} />
+        {label}
+      </span>
+      <strong>{formatCurrency(amount)}</strong>
+      <small>
+        {hint}
+        <Icon name="arrow" />
+      </small>
+    </Button>
   );
 }

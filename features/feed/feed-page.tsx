@@ -13,7 +13,7 @@ import {
   calculateExpenseAmount,
   calculateFeedCostPerPig,
 } from "@/domain/calculations";
-import { formatCurrency, formatDate } from "@/presentation/formatters";
+import { farmDate, formatCurrency, formatDate } from "@/presentation/formatters";
 import { feedTypes } from "@/domain/constants";
 import { formNumber, formString } from "@/presentation/form-utils";
 import type { Expense, FeedType, PiggyTrackData } from "@/domain/entities";
@@ -103,6 +103,7 @@ export function FeedPage({
           return (
             <button
               type="button"
+              aria-pressed={filter === type}
               className={filter === type ? "active" : ""}
               key={type}
               onClick={() => setFilter(filter === type ? "All" : type)}
@@ -142,17 +143,21 @@ export function FeedPage({
             <span>Quantity</span>
             <span>Price / sack</span>
             <span>Total</span>
-            <span>Actions</span>
+            {canEdit && <span>Actions</span>}
           </div>
           {shownFeed.map((expense) => (
             <div className="table-row" key={expense.id}>
               <div data-label="Feed type">
                 <strong>{expense.feedType}</strong>
-                <small>{expense.description}</small>
+                {expense.description &&
+                  expense.description !== expense.feedType &&
+                  expense.description !== `${expense.feedType} feed` && (
+                    <small>{expense.description}</small>
+                  )}
               </div>
               <div data-label="Purchase date">
                 <strong>{formatDate(expense.expenseDate)}</strong>
-                <small>{expense.notes || "No notes"}</small>
+                {expense.notes && <small>{expense.notes}</small>}
               </div>
               <div data-label="Quantity">
                 <strong>{formatSacks(expense.quantity)}</strong>
@@ -163,7 +168,7 @@ export function FeedPage({
               <div data-label="Total">
                 <strong>{formatCurrency(calculateExpenseAmount(expense))}</strong>
               </div>
-              {canEdit ? (
+              {canEdit && (
                 <div className="row-actions" data-label="Actions">
                   <button type="button" onClick={() => setEditing(expense)}>
                     Edit
@@ -175,10 +180,6 @@ export function FeedPage({
                   >
                     Delete
                   </button>
-                </div>
-              ) : (
-                <div className="row-actions" data-label="Actions">
-                  <small>Read only</small>
                 </div>
               )}
             </div>
@@ -222,7 +223,7 @@ export function FeedPage({
   );
 }
 
-function FeedModal({
+export function FeedModal({
   expense,
   batches,
   selectedBatchId,
@@ -273,12 +274,17 @@ function FeedModal({
     .map((batch) => ({ value: batch.id, label: batch.name }));
   return (
     <Modal
+      busy={saving}
       title={existing ? "Edit feed purchase" : "Add feed purchase"}
       description="The total is calculated automatically from sacks × price per sack."
       onClose={onClose}
     >
       <form className="record-form" onSubmit={submit}>
-        {error && <div className="form-error">{error}</div>}
+        {error && (
+          <div role="alert" className="form-error">
+            {error}
+          </div>
+        )}
         <div className="form-grid">
           <label>
             Batch
@@ -307,6 +313,7 @@ function FeedModal({
             <input
               name="quantity"
               type="number"
+              inputMode="decimal"
               min="0.001"
               step="0.001"
               required
@@ -319,6 +326,7 @@ function FeedModal({
             <input
               name="unitPrice"
               type="number"
+              inputMode="decimal"
               min="0"
               step="0.01"
               required
@@ -329,7 +337,7 @@ function FeedModal({
         </div>
         <div className="calculation-preview">
           <span>Calculated total</span>
-          <strong>{formatCurrency(quantity * unitPrice)}</strong>
+          <strong>{formatCurrency(calculateExpenseAmount({ quantity, unitPrice }))}</strong>
         </div>
         <label>
           Purchase date
@@ -337,7 +345,7 @@ function FeedModal({
             name="expenseDate"
             ariaLabel="Purchase date"
             required
-            defaultValue={existing?.expenseDate ?? new Date().toISOString().slice(0, 10)}
+            defaultValue={existing?.expenseDate ?? farmDate()}
           />
         </label>
         <label>
@@ -353,7 +361,7 @@ function FeedModal({
           This purchase is also included automatically in Expenses and dashboard totals.
         </div>
         <div className="form-actions">
-          <button className="secondary-button" type="button" onClick={onClose}>
+          <button className="secondary-button" type="button" disabled={saving} onClick={onClose}>
             Cancel
           </button>
           <button className="primary-button" disabled={saving}>

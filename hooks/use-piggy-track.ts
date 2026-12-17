@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PaymentReviewError } from "@/application/piggy-track-application";
 import { createPiggyTrackApplication } from "@/infrastructure/composition-root";
 import type {
   BatchInput,
@@ -49,8 +50,10 @@ export function usePiggyTrack(enabled: boolean): PiggyTrackState {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const pending = useRef(false);
   const reload = useCallback(async () => {
-    if (!enabled) return;
+    if (!enabled || pending.current) return;
+    pending.current = true;
     setLoading(true);
     setError(null);
     try {
@@ -58,6 +61,7 @@ export function usePiggyTrack(enabled: boolean): PiggyTrackState {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load PiggyTrack.");
     } finally {
+      pending.current = false;
       setLoading(false);
     }
   }, [application, enabled]);
@@ -66,50 +70,26 @@ export function usePiggyTrack(enabled: boolean): PiggyTrackState {
     void reload();
   }, [reload]);
 
-  const mutate = useCallback(async (operation: () => Promise<WorkspaceSnapshot>) => {
-    setSaving(true);
-    setError(null);
-    try {
-      setWorkspace(await operation());
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Unable to save changes.";
-      setError(message);
-      throw cause;
-    } finally {
-      setSaving(false);
-    }
-  }, []);
-
-  const switchFarm = useCallback(
-    async (farmId: string) => {
+  const mutate = useCallback(
+    async (operation: () => Promise<WorkspaceSnapshot>, switching = false) => {
+      if (pending.current) throw new Error("Please wait for the current change to finish.");
+      pending.current = true;
       setSaving(true);
+      if (switching) setLoading(true);
       setError(null);
       try {
-        setWorkspace(await application.switchFarm(farmId));
+        setWorkspace(await operation());
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Unable to switch farms.");
+        if (cause instanceof PaymentReviewError) setWorkspace(cause.snapshot);
+        setError(cause instanceof Error ? cause.message : "Unable to save changes.");
         throw cause;
       } finally {
+        pending.current = false;
+        setLoading(false);
         setSaving(false);
       }
     },
-    [application],
-  );
-
-  const acceptFarmInvitation = useCallback(
-    async (code: string) => {
-      setSaving(true);
-      setError(null);
-      try {
-        setWorkspace(await application.acceptFarmInvitation(code));
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Unable to join farm.");
-        throw cause;
-      } finally {
-        setSaving(false);
-      }
-    },
-    [application],
+    [],
   );
 
   return {
@@ -133,10 +113,10 @@ export function usePiggyTrack(enabled: boolean): PiggyTrackState {
     deleteSale: (id) => mutate(() => application.deleteSale(id)),
     savePayment: (input, id) => mutate(() => application.savePayment(input, id)),
     deletePayment: (id) => mutate(() => application.deletePayment(id)),
-    switchFarm,
+    switchFarm: (id) => mutate(() => application.switchFarm(id), true),
     renameFarm: (name) => mutate(() => application.renameFarm(name)),
     createFarmInvitation: () => application.createFarmInvitation(),
-    acceptFarmInvitation,
+    acceptFarmInvitation: (code) => mutate(() => application.acceptFarmInvitation(code), true),
     removeFarmMember: (userId) => mutate(() => application.removeFarmMember(userId)),
   };
 }

@@ -1,14 +1,18 @@
 import type { Expense, Payment, Pig, PigSale } from "@/domain/entities";
 
-export function calculateExpenseAmount(expense: Expense): number {
+export function calculateExpenseAmount(expense: Pick<Expense, "quantity" | "unitPrice">): number {
   return expense.quantity * expense.unitPrice;
 }
 
-export function calculateBillableWeight(sale: PigSale): number {
+export function calculateBillableWeight(
+  sale: Pick<PigSale, "actualWeight" | "weightDeduction">,
+): number {
   return Math.max(0, sale.actualWeight - sale.weightDeduction);
 }
 
-export function calculateSaleTotal(sale: PigSale): number {
+export function calculateSaleTotal(
+  sale: Pick<PigSale, "actualWeight" | "weightDeduction" | "pricePerKg">,
+): number {
   return calculateBillableWeight(sale) * sale.pricePerKg;
 }
 

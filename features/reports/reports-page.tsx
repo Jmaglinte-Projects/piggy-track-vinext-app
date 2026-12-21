@@ -1,8 +1,9 @@
 "use client";
 
 import { Icon } from "@/components/ui/icon";
-import { AppSelect } from "@/components/ui/select";
-import { formatCurrency, formatDate, formatPercent, formatWeight } from "@/presentation/formatters";
+import { BatchSelector } from "@/components/batch-selector";
+import { ExpenseBreakdown } from "@/components/expense-breakdown";
+import { formatCurrency, formatPercent, formatWeight } from "@/presentation/formatters";
 import { buildAllBatchReports, buildBatchReport, type BatchReport } from "@/domain/reports";
 import type { PiggyTrackData } from "@/domain/entities";
 
@@ -11,15 +12,6 @@ interface ReportsPageProps {
   selectedBatchId: string;
   onBatchChange: (id: string) => void;
 }
-
-const categoryColors = [
-  "bg-[#315c50]",
-  "bg-[#c97445]",
-  "bg-[#d7aa54]",
-  "bg-[#789487]",
-  "bg-[#9d7665]",
-  "bg-[#a59c8c]",
-];
 
 export function ReportsPage({ data, selectedBatchId, onBatchChange }: ReportsPageProps) {
   const report = buildBatchReport(data, selectedBatchId);
@@ -39,7 +31,7 @@ export function ReportsPage({ data, selectedBatchId, onBatchChange }: ReportsPag
   const purchaseWarning = report.batch.purchaseCostsReconciled === false;
   const collectionRate =
     report.totalSales === 0 ? 0 : (report.paymentsReceived / report.totalSales) * 100;
-  const maxExpense = Math.max(...report.expenseBreakdown.map((entry) => entry.amount), 1);
+
   const metrics = [
     {
       label: report.batch.status === "Completed" ? "Net profit" : "Sales minus costs to date",
@@ -94,51 +86,12 @@ export function ReportsPage({ data, selectedBatchId, onBatchChange }: ReportsPag
           expenses.
         </div>
       )}
-      <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="mb-2 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#818b86]">
-            Financial intelligence
-          </p>
-          <h1 className="font-serif text-4xl tracking-[-0.035em] text-[#1f2d29] sm:text-[43px]">
-            Reports
-          </h1>
-          <p className="mt-2 text-sm text-[#68746f]">
-            Understand profitability, costs, sales performance, and collections.
-          </p>
-        </div>
-        <label className="block w-full lg:w-[390px]">
-          <span className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-[0.08em] text-[#777f7b]">
-            Reporting batch
-          </span>
-          <AppSelect
-            ariaLabel="Reporting batch"
-            triggerClassName="!h-12 !min-h-12 !border-[#deded7] !bg-[#fffefa] text-sm font-bold shadow-sm"
-            value={selectedBatchId}
-            onValueChange={onBatchChange}
-            options={data.batches.map((batch) => ({ value: batch.id, label: batch.name }))}
-          />
-        </label>
-      </header>
-
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#deded7] bg-[#fffefa] px-4 py-3 shadow-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full bg-[#e8f0eb] px-2.5 py-1 text-[9px] font-extrabold uppercase tracking-wide text-[#315c50]">
-            {report.batch.status}
-          </span>
-          <span className="text-xs text-[#68746f]">
-            Started {formatDate(report.batch.startDate)}
-          </span>
-          {report.batch.endDate && (
-            <span className="text-xs text-[#68746f]">
-              · Ended {formatDate(report.batch.endDate)}
-            </span>
-          )}
-        </div>
-        <span className="text-xs font-bold text-[#315c50]">
-          {report.pigCount} pig{report.pigCount === 1 ? "" : "s"}
-        </span>
-      </section>
-
+      <h1>Reports</h1>
+      <BatchSelector
+        batches={data.batches}
+        selectedBatchId={selectedBatchId}
+        onChange={onBatchChange}
+      />
       <section
         className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
         aria-label="Batch report metrics"
@@ -149,50 +102,7 @@ export function ReportsPage({ data, selectedBatchId, onBatchChange }: ReportsPag
       </section>
 
       <div className="grid gap-4 xl:grid-cols-[1.15fr_.85fr]">
-        <section className="rounded-xl border border-[#deded7] bg-[#fffefa] p-5 shadow-sm sm:p-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#818b86]">
-                Cost structure
-              </p>
-              <h2 className="mt-1 font-serif text-2xl text-[#1f2d29]">Expenses by category</h2>
-            </div>
-            <strong className="text-sm text-[#1f2d29]">
-              {formatCurrency(report.totalExpenses)}
-            </strong>
-          </div>
-          <div className="mt-6 space-y-4">
-            {report.expenseBreakdown.map((entry, index) => (
-              <div key={entry.category}>
-                <div className="mb-1.5 flex items-center justify-between gap-4 text-xs">
-                  <span className="font-semibold text-[#4d5a56]">{entry.category}</span>
-                  <span>
-                    <strong className="text-[#1f2d29]">{formatCurrency(entry.amount)}</strong>{" "}
-                    <small className="ml-1 text-[#87908c]">
-                      {formatPercent(
-                        report.totalExpenses === 0
-                          ? 0
-                          : (entry.amount / report.totalExpenses) * 100,
-                      )}
-                    </small>
-                  </span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-[#e8e9e3]">
-                  <span
-                    className={`block h-full rounded-full ${categoryColors[index % categoryColors.length]}`}
-                    style={{ width: `${(entry.amount / maxExpense) * 100}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-            {report.expenseBreakdown.length === 0 && (
-              <p className="py-12 text-center text-sm text-[#68746f]">
-                No expenses recorded for this batch.
-              </p>
-            )}
-          </div>
-        </section>
-
+        <ExpenseBreakdown report={report} />
         <section className="rounded-xl border border-[#deded7] bg-[#fffefa] p-5 shadow-sm sm:p-6">
           <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#818b86]">
             Profit and collections
@@ -235,7 +145,7 @@ export function ReportsPage({ data, selectedBatchId, onBatchChange }: ReportsPag
       <section className="overflow-hidden rounded-xl border border-[#deded7] bg-[#fffefa] shadow-sm">
         <div className="border-b border-[#deded7] px-5 py-4 sm:px-6">
           <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#818b86]">
-            Across raising cycles
+            All batches
           </p>
           <h2 className="mt-1 font-serif text-2xl text-[#1f2d29]">Profit per batch</h2>
         </div>
@@ -291,9 +201,7 @@ function ReportMetric({
   return (
     <article className={`rounded-xl border border-[#deded7] p-4 shadow-sm ${toneClass}`}>
       <span className="text-[10px] font-bold text-[#737e79]">{label}</span>
-      <strong className="mt-4 block font-serif text-2xl tracking-tight text-[#1f2d29]">
-        {value}
-      </strong>
+      <strong className="mt-1 block text-2xl tracking-tight text-[#1f2d29]">{value}</strong>
       <small className="mt-1.5 block text-[10px] text-[#87908c]">{detail}</small>
     </article>
   );

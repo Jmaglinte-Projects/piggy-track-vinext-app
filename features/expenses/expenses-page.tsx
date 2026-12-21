@@ -7,7 +7,7 @@ import { AppSelect, selectOptions } from "@/components/ui/select";
 import { PageHeader } from "@/features/shared/page-header";
 import { ConfirmDelete, Modal } from "@/features/shared/modal";
 import { calculateBatchExpenses, calculateExpenseAmount } from "@/domain/calculations";
-import { formatCurrency, formatDate } from "@/presentation/formatters";
+import { farmDate, formatCurrency, formatDate } from "@/presentation/formatters";
 import { expenseCategories, feedTypes } from "@/domain/constants";
 import { formNumber, formString } from "@/presentation/form-utils";
 import type { Expense, ExpenseCategory, FeedType, PiggyTrackData } from "@/domain/entities";
@@ -123,6 +123,7 @@ export function ExpensesPage({
       <div className="filter-bar scrollable" role="group" aria-label="Filter expenses by category">
         {["All", ...usedCategories].map((category) => (
           <button
+            aria-pressed={filter === category}
             className={filter === category ? "active" : ""}
             type="button"
             key={category}
@@ -139,7 +140,7 @@ export function ExpensesPage({
             <span>Date</span>
             <span>Quantity</span>
             <span>Amount</span>
-            <span>Actions</span>
+            {canEdit && <span>Actions</span>}
           </div>
           {expenses.map((expense) => (
             <div className="table-row" key={expense.id}>
@@ -157,7 +158,7 @@ export function ExpensesPage({
               </div>
               <div data-label="Date">
                 <strong>{formatDate(expense.expenseDate)}</strong>
-                <small>{expense.notes || "No notes"}</small>
+                {expense.notes && <small>{expense.notes}</small>}
               </div>
               <div data-label="Quantity">
                 <strong>
@@ -168,7 +169,7 @@ export function ExpensesPage({
               <div data-label="Amount">
                 <strong>{formatCurrency(calculateExpenseAmount(expense))}</strong>
               </div>
-              {canEdit ? (
+              {canEdit && (
                 <div className="row-actions" data-label="Actions">
                   {expense.pigId || expense.superseded ? (
                     <small>{expense.pigId ? "Edit purchase in Pigs" : "Purchase history"}</small>
@@ -186,10 +187,6 @@ export function ExpensesPage({
                       </button>
                     </>
                   )}
-                </div>
-              ) : (
-                <div className="row-actions" data-label="Actions">
-                  <small>Read only</small>
                 </div>
               )}
             </div>
@@ -209,7 +206,11 @@ export function ExpensesPage({
           onClose={() => setReviewing(false)}
         >
           <div className="record-form">
-            {reviewError && <div className="form-error">{reviewError}</div>}
+            {reviewError && (
+              <div role="alert" className="form-error">
+                {reviewError}
+              </div>
+            )}
             <p>
               Confirm each pig's purchase price in Pigs before continuing. Any transport or other
               extra costs in a manual Piglets entry should first be recorded in the correct expense
@@ -297,7 +298,7 @@ export function ExpensesPage({
   );
 }
 
-function ExpenseModal({
+export function ExpenseModal({
   expense,
   batches,
   selectedBatchId,
@@ -313,10 +314,10 @@ function ExpenseModal({
   onSave: (input: ExpenseInput, id?: string) => Promise<void>;
 }) {
   const [category, setCategory] = useState<ExpenseCategory>(
-    expense === "new" ? "Feed" : expense.category,
+    expense === "new" ? "Other" : expense.category,
   );
   const [formError, setFormError] = useState<string | null>(null);
-  const [preview, setPreview] = useState(0);
+  const [preview, setPreview] = useState(expense === "new" ? 0 : calculateExpenseAmount(expense));
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -343,7 +344,12 @@ function ExpenseModal({
 
   function updatePreview(event: React.FormEvent<HTMLFormElement>) {
     const form = new FormData(event.currentTarget);
-    setPreview(Number(form.get("quantity") ?? 0) * Number(form.get("unitPrice") ?? 0));
+    setPreview(
+      calculateExpenseAmount({
+        quantity: Number(form.get("quantity") ?? 0),
+        unitPrice: Number(form.get("unitPrice") ?? 0),
+      }),
+    );
   }
 
   const batchOptions = batches
@@ -351,12 +357,17 @@ function ExpenseModal({
     .map((batch) => ({ value: batch.id, label: batch.name }));
   return (
     <Modal
+      busy={saving}
       title={expense === "new" ? "Add expense" : "Edit expense"}
       description="The amount is calculated from quantity × unit price."
       onClose={onClose}
     >
       <form className="record-form" onSubmit={submit} onInput={updatePreview}>
-        {formError && <div className="form-error">{formError}</div>}
+        {formError && (
+          <div role="alert" className="form-error">
+            {formError}
+          </div>
+        )}
         <div className="form-grid">
           <label>
             Batch
@@ -412,6 +423,7 @@ function ExpenseModal({
             <input
               name="quantity"
               type="number"
+              inputMode="decimal"
               min="0.001"
               step="0.001"
               required
@@ -434,6 +446,7 @@ function ExpenseModal({
             <input
               name="unitPrice"
               type="number"
+              inputMode="decimal"
               min="0"
               step="0.01"
               required
@@ -443,9 +456,7 @@ function ExpenseModal({
         </div>
         <div className="calculation-preview">
           <span>Calculated amount</span>
-          <strong>
-            {formatCurrency(preview || (expense === "new" ? 0 : calculateExpenseAmount(expense)))}
-          </strong>
+          <strong>{formatCurrency(preview)}</strong>
         </div>
         <label>
           Expense date
@@ -453,9 +464,7 @@ function ExpenseModal({
             name="expenseDate"
             ariaLabel="Expense date"
             required
-            defaultValue={
-              expense === "new" ? new Date().toISOString().slice(0, 10) : expense.expenseDate
-            }
+            defaultValue={expense === "new" ? farmDate() : expense.expenseDate}
           />
         </label>
         <label>
@@ -474,7 +483,7 @@ function ExpenseModal({
           </div>
         )}
         <div className="form-actions">
-          <button className="secondary-button" type="button" onClick={onClose}>
+          <button className="secondary-button" type="button" disabled={saving} onClick={onClose}>
             Cancel
           </button>
           <button className="primary-button" disabled={saving}>

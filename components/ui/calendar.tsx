@@ -21,7 +21,7 @@ export function Calendar({
         nav: "absolute inset-x-0 top-0 flex justify-between",
         button_previous: "calendar-nav-button",
         button_next: "calendar-nav-button",
-        month_caption: "flex h-10 items-center justify-center px-10",
+        month_caption: "flex h-11 items-center justify-center px-10",
         caption_label: "flex items-center gap-1 text-sm font-medium",
         dropdowns: "flex items-center justify-center gap-1 text-sm",
         dropdown_root:
@@ -29,9 +29,9 @@ export function Calendar({
         dropdown: "absolute inset-0 w-full cursor-pointer opacity-0",
         month_grid: "w-full border-collapse",
         weekdays: "flex",
-        weekday: "w-10 text-center text-xs font-normal text-[#68746f]",
+        weekday: "w-11 text-center text-xs font-normal text-[#68746f]",
         week: "mt-1 flex",
-        day: "relative size-10 p-0 text-center text-sm",
+        day: "relative size-11 p-0 text-center text-sm",
         today: "rounded-md bg-[#e5ece7] font-semibold",
         outside: "text-[#89918d]",
         disabled: "opacity-40",
@@ -59,7 +59,7 @@ function CalendarDayButton({
       ref={ref}
       data-day={day.date.toLocaleDateString("en-CA")}
       data-selected={modifiers.selected}
-      className={`calendar-day-button size-10 p-0 font-normal hover:bg-[#e5ece7] data-[selected=true]:bg-[#315c50] data-[selected=true]:text-white ${className}`}
+      className={`calendar-day-button size-11 p-0 font-normal hover:bg-[#e5ece7] data-[selected=true]:bg-[#315c50] data-[selected=true]:text-white ${className}`}
       {...props}
     />
   );
